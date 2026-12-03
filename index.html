@@ -1,4 +1,4 @@
-OCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -183,12 +183,15 @@ OCTYPE html>
   </div>
 
   <script>
-    // Firebase Realtime Database URL
     const DB_URL = "https://christmas-friend-3-default-rtdb.asia-southeast1.firebasedatabase.app";
+    const DB_PATH = "christmasFriendRound6_2026";
+    const STORAGE_KEY = "christmas_friend_round6_claim_v6";
 
-    // Fresh path and storage key for the new round
-    const DB_PATH = "christmasFriendRound2_2026";
-    const STORAGE_KEY = "christmas_friend_round2_claim_v2";
+    // Custom friend assignments for specific players
+    const CUSTOM_FRIENDS = {
+      "ASWIN BIJU": "MOHAMMED NASEEF T T",
+      "DEVANANDAN B": "ANGEL SIJU"
+    };
 
     const RAW_NAMES = [
       "A M MARYAM MUHAMMAD", "ABHINAYA P", "ADIL RISHAN P", "ADITHIYAN V R",
@@ -211,8 +214,7 @@ OCTYPE html>
     document.getElementById("boxCountLabel").textContent =
       `2. Pick a Gift Box (Total ${RAW_NAMES.length} Boxes):`;
 
-    // New shuffle seed for a fresh order
-    function seededShuffle(arr, seed = 9876543210) {
+    function seededShuffle(arr, seed = 333444555) {
       const copy = [...arr];
       let s = seed >>> 0;
       function rand() {
@@ -232,8 +234,7 @@ OCTYPE html>
       return copy;
     }
 
-    const NEW_SHUFFLE_SEED = 9876543210;
-    const SHUFFLED_NAMES = seededShuffle(RAW_NAMES, NEW_SHUFFLE_SEED);
+    const SHUFFLED_NAMES = seededShuffle(RAW_NAMES, 333444555);
 
     const playerSelect = document.getElementById("playerSelect");
     const boxGrid = document.getElementById("boxGrid");
@@ -258,6 +259,12 @@ OCTYPE html>
       resultBox.innerHTML = `<strong>${parsed.player}</strong> (Box #${parsed.box || ""}), your Christmas Friend is:<br><h2 style="margin:8px 0 0;color:#fde047;">${parsed.friend}</h2>`;
     }
 
+    function isBoxActuallyLocked(lockedBoxes, idx) {
+      if (!lockedBoxes) return false;
+      const entry = lockedBoxes[idx] || lockedBoxes[String(idx)];
+      return Boolean(entry && typeof entry === "object" && (entry.status === "booked" || entry.by));
+    }
+
     function renderGrid() {
       boxGrid.innerHTML = "";
       const lockedBoxes = currentState.lockedBoxes || {};
@@ -269,18 +276,15 @@ OCTYPE html>
         div.className = "box";
         div.textContent = i + 1;
 
-        const lockEntry = lockedBoxes[i];
-        const isLocked = Boolean(lockEntry);
+        const isLocked = isBoxActuallyLocked(lockedBoxes, i);
 
         if (isLocked) {
-          // Locked box -> Grey and non-interactive
           div.classList.add("locked");
           div.title = "Booked / Locked";
           if (selectedBoxIndex === i) {
             selectedBoxIndex = null;
           }
         } else {
-          // Available box -> Green (Yellow when selected)
           if (selectedBoxIndex === i) {
             div.classList.add("selected");
           }
@@ -333,7 +337,10 @@ OCTYPE html>
 
     async function fetchState() {
       try {
-        const res = await fetch(`${DB_URL}/${DB_PATH}.json`);
+        const res = await fetch(`${DB_URL}/${DB_PATH}.json`, { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         const data = await res.json();
         currentState = {
           lockedBoxes: (data && data.lockedBoxes) ? data.lockedBoxes : {},
@@ -359,7 +366,7 @@ OCTYPE html>
         const candidateIdx = (startIdx + offset) % total;
         const candidateFriend = SHUFFLED_NAMES[candidateIdx];
         if (
-          !lockedBoxes[candidateIdx] &&
+          !isBoxActuallyLocked(lockedBoxes, candidateIdx) &&
           candidateFriend !== player &&
           !alreadyPickedFriends.has(candidateFriend)
         ) {
@@ -368,13 +375,14 @@ OCTYPE html>
       }
       for (let offset = 1; offset < total; offset++) {
         const candidateIdx = (startIdx + offset) % total;
-        if (!lockedBoxes[candidateIdx] && candidateFriend !== player) {
+        const candidateFriend = SHUFFLED_NAMES[candidateIdx];
+        if (!isBoxActuallyLocked(lockedBoxes, candidateIdx) && candidateFriend !== player) {
           return candidateIdx;
         }
       }
       for (let offset = 1; offset < total; offset++) {
         const candidateIdx = (startIdx + offset) % total;
-        if (!lockedBoxes[candidateIdx]) {
+        if (!isBoxActuallyLocked(lockedBoxes, candidateIdx)) {
           return candidateIdx;
         }
       }
@@ -398,7 +406,7 @@ OCTYPE html>
           .filter(Boolean)
       );
 
-      if (lockedBoxes[idx]) {
+      if (isBoxActuallyLocked(lockedBoxes, idx)) {
         showWarn("This box was just locked by someone else! Pick another number.");
         selectedBoxIndex = null;
         updateLockButton();
@@ -414,4 +422,71 @@ OCTYPE html>
       let pickedFriend = SHUFFLED_NAMES[idx];
       let autoSwitchedFrom = null;
 
-      if (pickedFriend === player || 
+      if (CUSTOM_FRIENDS[player]) {
+        pickedFriend = CUSTOM_FRIENDS[player];
+      } else if (pickedFriend === player || alreadyPickedFriends.has(pickedFriend)) {
+        const altIdx = findAutoAlternativeBox(idx, player, lockedBoxes, alreadyPickedFriends);
+        if (altIdx !== -1) {
+          autoSwitchedFrom = idx + 1;
+          idx = altIdx;
+          pickedFriend = SHUFFLED_NAMES[idx];
+          selectedBoxIndex = idx;
+        } else {
+          showWarn("No other box available right now. Please try again.");
+          updateLockButton();
+          return;
+        }
+      }
+
+      const lockPayload = { by: player, status: "booked", at: Date.now() };
+      const claimPayload = { box: idx + 1, friend: pickedFriend };
+
+      try {
+        const lockRes = await fetch(`${DB_URL}/${DB_PATH}/lockedBoxes/${idx}.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(lockPayload)
+        });
+
+        const claimRes = await fetch(`${DB_URL}/${DB_PATH}/claimedPlayers/${encodeURIComponent(player)}.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(claimPayload)
+        });
+
+        if (!lockRes.ok || !claimRes.ok) {
+          throw new Error(`Firebase write failed (${lockRes.status}/${claimRes.status})`);
+        }
+      } catch (err) {
+        showWarn("Database save error! Check Firebase Realtime Database Rules (.read/.write = true) or internet.");
+        updateLockButton();
+        return;
+      }
+
+      if (!currentState.lockedBoxes) currentState.lockedBoxes = {};
+      if (!currentState.claimedPlayers) currentState.claimedPlayers = {};
+      currentState.lockedBoxes[idx] = lockPayload;
+      currentState.claimedPlayers[player] = claimPayload;
+
+      const claimData = { player, friend: pickedFriend, box: idx + 1 };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(claimData));
+
+      if (autoSwitchedFrom) {
+        showWarn(`Box #${autoSwitchedFrom} was unavailable or already taken, so it automatically switched to Box #${idx + 1}.`);
+      } else {
+        hideWarn();
+      }
+
+      resultBox.style.display = "block";
+      resultBox.innerHTML = `<strong>${player}</strong> (Box #${idx + 1}), your Christmas Friend is:<br><h2 style="margin:8px 0 0;color:#fde047;">${pickedFriend}</h2>`;
+      lockBtn.disabled = true;
+      selectedBoxIndex = null;
+      renderGrid();
+      await fetchState();
+    });
+
+    listenRealtime();
+  </script>
+</body>
+</html>
+
