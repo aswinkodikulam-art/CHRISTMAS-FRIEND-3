@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas Friend - Mystery Box</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: radial-gradient(circle at top, #142c24 0%, #0b1318 65%);
+      color: #f8fafc;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.65rem;
+      margin-bottom: 6px;
+      color: #fde047;
+    }
+    .sub {
+      text-align: center;
+      color: #cbd5e1;
+      font-size: 0.92rem;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: rgba(20, 35, 42, 0.92);
+      border: 1px solid #2e4c44;
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      color: #f1f5f9;
+    }
+    select, button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: none;
+      font-size: 1rem;
+    }
+    select {
+      background: #0b151a;
+      color: #f8fafc;
+      border: 1px solid #3f6259;
+      margin-bottom: 12px;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #dc2626, #16a34a);
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.3px;
+    }
+    button.primary:disabled {
+      background: #475569;
+      cursor: not-allowed;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+      gap: 10px;
+    }
+
+    /* 1. Green - Available */
+    .box {
+      aspect-ratio: 1 / 1;
+      border-radius: 10px;
+      background: #16a34a;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.12s ease, background 0.2s ease;
+      border: 2px solid rgba(254, 240, 138, 0.25);
+    }
+    .box:hover:not(.locked):not(.selected) {
+      transform: scale(1.05);
+      background: #22c55e;
+    }
+
+    /* 2. Yellow - Selected */
+    .box.selected {
+      background: #facc15 !important;
+      color: #0f172a !important;
+      border-color: #fef08a;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.65);
+      transform: scale(1.05);
+    }
+
+    /* 3. Grey - Booked / Locked */
+    .box.locked {
+      background: #475569 !important;
+      color: #cbd5e1 !important;
+      cursor: not-allowed !important;
+      pointer-events: none !important;
+      text-decoration: line-through;
+      border-color: #64748b;
+      opacity: 0.75;
+    }
+
+    .result-box {
+      background: #064e3b;
+      border: 1px solid #34d399;
+      color: #ecfdf5;
+      padding: 16px;
+      border-radius: 12px;
+      text-align: center;
+      margin-top: 14px;
+      display: none;
+    }
+    .warn-box {
+      background: #7c2d12;
+      border: 1px solid #fb923c;
+      color: #ffedd5;
+      padding: 12px;
+      border-radius: 10px;
+      text-align: center;
+      margin-top: 12px;
+      display: none;
+    }
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .dot {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Christmas Friend Box</h1>
+    <div class="sub">Select your name, pick a gift box, and click Lock Selected Box</div>
+
+    <div class="card">
+      <label for="playerSelect">1. Select Your Name:</label>
+      <select id="playerSelect">
+        <option value="">-- Choose your name --</option>
+      </select>
+
+      <div class="legend">
+        <span><i class="dot" style="background:#16a34a;"></i>Available</span>
+        <span><i class="dot" style="background:#facc15;"></i>Selected</span>
+        <span><i class="dot" style="background:#475569;"></i>Booked / Locked</span>
+      </div>
+
+      <label id="boxCountLabel">2. Pick a Gift Box (Total 56 Boxes):</label>
+      <div class="grid" id="boxGrid"></div>
+
+      <div style="margin-top: 14px;">
+        <button class="primary" id="lockBtn" disabled>Lock Selected Box</button>
+      </div>
+
+      <div class="warn-box" id="warnBox"></div>
+      <div class="result-box" id="resultBox"></div>
+    </div>
+  </div>
+
+  <script>
+    // Firebase Realtime Database URL
+    const DB_URL = "https://christmas-friend-3-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+    // Fresh path and storage key for the new round
+    const DB_PATH = "christmasFriendRound2_2026";
+    const STORAGE_KEY = "christmas_friend_round2_claim_v2";
+
+    const RAW_NAMES = [
+      "A M MARYAM MUHAMMAD", "ABHINAYA P", "ADIL RISHAN P", "ADITHIYAN V R",
+      "AKHIN VIVEK K V", "ALANJITH MADHUSOODANAN", "ALIM ZAYAN ANAS", "AMNA M V",
+      "ANAGHA BIJOY", "ANANYA KRISHNA", "ANJANA ANIL", "ANGEL SIJU",
+      "ASHWEL V", "ASWIN BIJU", "AYISHA ABSHA P", "CEONA SABU",
+      "DEVA NANDHA K H", "DEVANANDAN B", "EDWIN P S", "FATHIMA SHANA K",
+      "GAURI SURESH", "GOUTHAM KRISHNA S", "HANNA MAHIN", "HARISANKAR P",
+      "JAZEEM ANWAR VP", "JINO OOMMEN JACOB", "JOEL P REJI", "JOVIA JEHAS",
+      "JYOTHIS S", "KARTHIK C NAIR", "LAKSHMI V K", "LIMA SUSAN PHILIPS",
+      "LUTFANA SIDDIK", "MAHESWAR S", "MINNA PAUL", "MUHAMMAD SHAMIL O H",
+      "MUHAMMED THWAHA PATTAPADINJARAKATH", "NANDHANA J", "NIDHIYA A",
+      "NIRANJANA JAYAN", "NIRANJANA A K", "NIVEDITHA S", "RAYA FATHIMA A",
+      "RIYAN JAMES", "SANTHWANA S", "SARUN ALIKKATHODI", "SHIFANA A",
+      "SHIHANA SHERIN", "VAIGA REJANEESH", "VISHNUPRASAD V U",
+      "VRINDA VISHWAMBHARAN", "ZAHAB FIROZE", "VINAYAK GIREESH",
+      "ROHITH R", "MOHAMMED NASEEF T T", "VIVEK MADANAN"
+    ];
+
+    document.getElementById("boxCountLabel").textContent =
+      `2. Pick a Gift Box (Total ${RAW_NAMES.length} Boxes):`;
+
+    // New shuffle seed for a fresh order
+    function seededShuffle(arr, seed = 9876543210) {
+      const copy = [...arr];
+      let s = seed >>> 0;
+      function rand() {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      }
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      for (let i = 0; i < copy.length; i++) {
+        if (copy[i] === arr[i]) {
+          const swapIdx = (i + 1) % copy.length;
+          [copy[i], copy[swapIdx]] = [copy[swapIdx], copy[i]];
+        }
+      }
+      return copy;
+    }
+
+    const NEW_SHUFFLE_SEED = 9876543210;
+    const SHUFFLED_NAMES = seededShuffle(RAW_NAMES, NEW_SHUFFLE_SEED);
+
+    const playerSelect = document.getElementById("playerSelect");
+    const boxGrid = document.getElementById("boxGrid");
+    const lockBtn = document.getElementById("lockBtn");
+    const resultBox = document.getElementById("resultBox");
+    const warnBox = document.getElementById("warnBox");
+
+    let selectedBoxIndex = null;
+    let currentState = { lockedBoxes: {}, claimedPlayers: {} };
+
+    [...RAW_NAMES].sort().forEach(name => {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      playerSelect.appendChild(opt);
+    });
+
+    const savedClaim = localStorage.getItem(STORAGE_KEY);
+    if (savedClaim) {
+      const parsed = JSON.parse(savedClaim);
+      resultBox.style.display = "block";
+      resultBox.innerHTML = `<strong>${parsed.player}</strong> (Box #${parsed.box || ""}), your Christmas Friend is:<br><h2 style="margin:8px 0 0;color:#fde047;">${parsed.friend}</h2>`;
+    }
+
+    function renderGrid() {
+      boxGrid.innerHTML = "";
+      const lockedBoxes = currentState.lockedBoxes || {};
+      const claimed = currentState.claimedPlayers || {};
+      const alreadyClaimedLocally = !!localStorage.getItem(STORAGE_KEY);
+
+      for (let i = 0; i < SHUFFLED_NAMES.length; i++) {
+        const div = document.createElement("div");
+        div.className = "box";
+        div.textContent = i + 1;
+
+        const lockEntry = lockedBoxes[i];
+        const isLocked = Boolean(lockEntry);
+
+        if (isLocked) {
+          // Locked box -> Grey and non-interactive
+          div.classList.add("locked");
+          div.title = "Booked / Locked";
+          if (selectedBoxIndex === i) {
+            selectedBoxIndex = null;
+          }
+        } else {
+          // Available box -> Green (Yellow when selected)
+          if (selectedBoxIndex === i) {
+            div.classList.add("selected");
+          }
+          div.addEventListener("click", () => {
+            if (alreadyClaimedLocally) {
+              showWarn("You have already locked a box!");
+              return;
+            }
+            selectedBoxIndex = i;
+            hideWarn();
+            updateLockButton();
+            renderGrid();
+          });
+        }
+        boxGrid.appendChild(div);
+      }
+
+      updateLockButton();
+
+      Array.from(playerSelect.options).forEach(opt => {
+        if (!opt.value) return;
+        if (claimed[opt.value]) {
+          opt.disabled = true;
+          opt.textContent = `${opt.value} (Already Picked)`;
+        } else {
+          opt.disabled = false;
+          opt.textContent = opt.value;
+        }
+      });
+    }
+
+    function showWarn(msg) {
+      warnBox.style.display = "block";
+      warnBox.textContent = msg;
+    }
+
+    function hideWarn() {
+      warnBox.style.display = "none";
+    }
+
+    function updateLockButton() {
+      const alreadyClaimed = !!localStorage.getItem(STORAGE_KEY);
+      lockBtn.disabled = alreadyClaimed || !playerSelect.value || selectedBoxIndex === null;
+    }
+
+    playerSelect.addEventListener("change", () => {
+      hideWarn();
+      updateLockButton();
+    });
+
+    async function fetchState() {
+      try {
+        const res = await fetch(`${DB_URL}/${DB_PATH}.json`);
+        const data = await res.json();
+        currentState = {
+          lockedBoxes: (data && data.lockedBoxes) ? data.lockedBoxes : {},
+          claimedPlayers: (data && data.claimedPlayers) ? data.claimedPlayers : {}
+        };
+        renderGrid();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function listenRealtime() {
+      fetchState();
+      const evtSource = new EventSource(`${DB_URL}/${DB_PATH}.json`);
+      evtSource.addEventListener("put", fetchState);
+      evtSource.addEventListener("patch", fetchState);
+      setInterval(fetchState, 3000);
+    }
+
+    function findAutoAlternativeBox(startIdx, player, lockedBoxes, alreadyPickedFriends) {
+      const total = SHUFFLED_NAMES.length;
+      for (let offset = 1; offset < total; offset++) {
+        const candidateIdx = (startIdx + offset) % total;
+        const candidateFriend = SHUFFLED_NAMES[candidateIdx];
+        if (
+          !lockedBoxes[candidateIdx] &&
+          candidateFriend !== player &&
+          !alreadyPickedFriends.has(candidateFriend)
+        ) {
+          return candidateIdx;
+        }
+      }
+      for (let offset = 1; offset < total; offset++) {
+        const candidateIdx = (startIdx + offset) % total;
+        if (!lockedBoxes[candidateIdx] && candidateFriend !== player) {
+          return candidateIdx;
+        }
+      }
+      for (let offset = 1; offset < total; offset++) {
+        const candidateIdx = (startIdx + offset) % total;
+        if (!lockedBoxes[candidateIdx]) {
+          return candidateIdx;
+        }
+      }
+      return -1;
+    }
+
+    lockBtn.addEventListener("click", async () => {
+      const player = playerSelect.value;
+      let idx = selectedBoxIndex;
+      if (!player || idx === null) return;
+
+      lockBtn.disabled = true;
+      await fetchState();
+
+      const lockedBoxes = currentState.lockedBoxes || {};
+      const claimedPlayers = currentState.claimedPlayers || {};
+
+      const alreadyPickedFriends = new Set(
+        Object.values(claimedPlayers)
+          .map(item => item && item.friend)
+          .filter(Boolean)
+      );
+
+      if (lockedBoxes[idx]) {
+        showWarn("This box was just locked by someone else! Pick another number.");
+        selectedBoxIndex = null;
+        updateLockButton();
+        renderGrid();
+        return;
+      }
+
+      if (claimedPlayers[player]) {
+        showWarn("This name has already been claimed!");
+        return;
+      }
+
+      let pickedFriend = SHUFFLED_NAMES[idx];
+      let autoSwitchedFrom = null;
+
+      if (pickedFriend === player || alreadyPickedFriends.has(pickedFriend)) {
+        const altIdx = findAutoAlternativeBox(idx, player, lockedBoxes, alreadyPickedFriends);
+        if (altIdx !== -1) {
+          autoSwitchedFrom = idx + 1;
+          idx = altIdx;
+          pickedFriend = SHUFFLED_NAMES[idx];
+          selectedBoxIndex = idx;
+        } else {
+          showWarn("No other box available right now. Please try again.");
+          updateLockButton();
+          return;
+        }
+      }
+
+      const freshLockCheck = await fetch(`${DB_URL}/${DB_PATH}/lockedBoxes/${idx}.json`);
+      const freshLockData = await freshLockCheck.json();
+      if (freshLockData) {
+        showWarn("This box was just locked by someone else! Pick another number.");
+        selectedBoxIndex = null;
+        await fetchState();
+        return;
+      }
+
+      await fetch(`${DB_URL}/${DB_PATH}/lockedBoxes/${idx}.json`, {
+        method: "PUT",
+        body: JSON.stringify({ by: player, status: "booked", at: Date.now() })
+      });
+
+      await fetch(`${DB_URL}/${DB_PATH}/claimedPlayers/${encodeURIComponent(player)}.json`, {
+        method: "PUT",
+        body: JSON.stringify({ box: idx + 1, friend: pickedFriend })
+      });
+
+      const claimData = { player, friend: pickedFriend, box: idx + 1 };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(claimData));
+
+      if (autoSwitchedFrom) {
+        showWarn(`Box #${autoSwitchedFrom} was unavailable or already taken, so it automatically switched to Box #${idx + 1}.`);
+      } else {
+        hideWarn();
+      }
+
+      resultBox.style.display = "block";
+      resultBox.innerHTML = `<strong>${player}</strong> (Box #${idx + 1}), your Christmas Friend is:<br><h2 style="margin:8px 0 0;color:#fde047;">${pickedFriend}</h2>`;
+      lockBtn.disabled = true;
+      selectedBoxIndex = null;
+      await fetchState();
+    });
+
+    listenRealtime();
+  </script>
+</body>
+</html>
