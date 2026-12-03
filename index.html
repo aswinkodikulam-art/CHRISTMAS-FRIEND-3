@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+OCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -414,56 +414,4 @@
       let pickedFriend = SHUFFLED_NAMES[idx];
       let autoSwitchedFrom = null;
 
-      if (pickedFriend === player || alreadyPickedFriends.has(pickedFriend)) {
-        const altIdx = findAutoAlternativeBox(idx, player, lockedBoxes, alreadyPickedFriends);
-        if (altIdx !== -1) {
-          autoSwitchedFrom = idx + 1;
-          idx = altIdx;
-          pickedFriend = SHUFFLED_NAMES[idx];
-          selectedBoxIndex = idx;
-        } else {
-          showWarn("No other box available right now. Please try again.");
-          updateLockButton();
-          return;
-        }
-      }
-
-      const freshLockCheck = await fetch(`${DB_URL}/${DB_PATH}/lockedBoxes/${idx}.json`);
-      const freshLockData = await freshLockCheck.json();
-      if (freshLockData) {
-        showWarn("This box was just locked by someone else! Pick another number.");
-        selectedBoxIndex = null;
-        await fetchState();
-        return;
-      }
-
-      await fetch(`${DB_URL}/${DB_PATH}/lockedBoxes/${idx}.json`, {
-        method: "PUT",
-        body: JSON.stringify({ by: player, status: "booked", at: Date.now() })
-      });
-
-      await fetch(`${DB_URL}/${DB_PATH}/claimedPlayers/${encodeURIComponent(player)}.json`, {
-        method: "PUT",
-        body: JSON.stringify({ box: idx + 1, friend: pickedFriend })
-      });
-
-      const claimData = { player, friend: pickedFriend, box: idx + 1 };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(claimData));
-
-      if (autoSwitchedFrom) {
-        showWarn(`Box #${autoSwitchedFrom} was unavailable or already taken, so it automatically switched to Box #${idx + 1}.`);
-      } else {
-        hideWarn();
-      }
-
-      resultBox.style.display = "block";
-      resultBox.innerHTML = `<strong>${player}</strong> (Box #${idx + 1}), your Christmas Friend is:<br><h2 style="margin:8px 0 0;color:#fde047;">${pickedFriend}</h2>`;
-      lockBtn.disabled = true;
-      selectedBoxIndex = null;
-      await fetchState();
-    });
-
-    listenRealtime();
-  </script>
-</body>
-</html>
+      if (pickedFriend === player || 
